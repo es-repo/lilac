@@ -40,6 +40,8 @@ header nav[aria-label=Camera]{flex-wrap:wrap}
 
 header nav[aria-label=Camera]{width:auto}#turn{color:#ffd9fa}
 footer small{font-size:11px;letter-spacing:.03em}
+#stats{display:flex;align-items:center;gap:12px;font:12px ui-monospace,monospace;white-space:nowrap}
+#fps{color:#fcd8f2;min-width:9ch;text-align:right}
 footer a{border:none;padding:0;background:none;color:#efd4f3}
 #wait{position:absolute;inset:0;pointer-events:none;align-content:center;text-align:center;color:#f6dcf7;font:italic 22px Georgia,serif}
 @media(max-width:650px){header,footer{justify-content:center}header>div>span{display:none}footer small{font-size:10px}}
@@ -53,7 +55,7 @@ footer a{border:none;padding:0;background:none;color:#efd4f3}
 <main><canvas aria-label="Interactive portrait. Drag to rotate and scroll to zoom."></canvas><div id="wait">Preparing the live portrait…</div><pre hidden></pre></main>
 <footer>
 <small><a href="https://www.shadertoy.com/view/sfXBzH" target="_blank" rel="noopener">Lilac by eugenes</a> · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></small>
-<output>Starting…</output>
+<div id="stats"><output aria-live="off">Starting…</output><span id="fps" title="Frames per second">— FPS</span></div>
 <nav><select id="size" aria-label="Render resolution"><option value="360">360p</option><option selected value="540">540p</option><option value="720">720p</option><option value="1080">1080p</option></select><button id="save">Save PNG</button></nav>
 </footer>
 <script type="module">
@@ -88,6 +90,25 @@ const initialPan = new Float32Array(2);
 const maxSamples=32;
 let settle=0;
 let playing=true, time=0, lastTick=0, delta=0, inputDelta=0;
+const fpsLabel=$('#fps');
+let fpsStart=null, fpsFrames=0;
+function resetFps(){
+  fpsStart=null;
+  fpsFrames=0;
+  fpsLabel.textContent=playing?'— FPS':'Paused';
+}
+document.addEventListener('visibilitychange',resetFps);
+function measureFps(now){
+  // Count one frame per pair of passes using real time, even below 10 FPS.
+  if(!playing || document.hidden)return;
+  if(fpsStart===null){fpsStart=now;return;}
+  fpsFrames++;
+  const elapsed=now-fpsStart;
+  if(elapsed<750)return;
+  fpsLabel.textContent=(1000*fpsFrames/elapsed).toFixed(1)+' FPS';
+  fpsStart=now;
+  fpsFrames=0;
+}
 function compile(type, src) {
   const shader=gl.createShader(type);
   gl.shaderSource(shader,src);
@@ -171,6 +192,7 @@ function tick(now){
   draw(programs[0],targets[frame%2],next.fb);
   draw(programs[1],next,null);
   frame++;samples++;
+  measureFps(now);
   $('#wait').hidden=true;
   if(!playing){
     if(active!=null || release || demo>=0)settle=2.2;
@@ -198,6 +220,7 @@ function reset(){
   const h=Number($('#size').value);
   const w=Math.max(10,Math.round(h*canvas.clientWidth/Math.max(1,canvas.clientHeight)));
   if(w!==width||h!==height){
+    resetFps();
     width=canvas.width=w;height=canvas.height=h;
     for(const t of targets){gl.deleteTexture(t.tex);gl.deleteFramebuffer(t.fb);}
     targets=[target(),target()];
@@ -271,6 +294,7 @@ $('#save').onclick=()=>{
 $('#motion').onclick=()=>{
   remember();
   playing=!playing;
+  resetFps();
   lastTick=0;
   $('#motion').textContent=playing?'Pause':'Play';
   // Drop frozen samples before the next moving frame, and vice versa.
